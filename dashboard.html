@@ -91,7 +91,7 @@ body{background:var(--bg);color:#1a1a18;min-height:100vh}
 </head>
 <body>
 <script>
-const API_URL = 'https://script.google.com/macros/s/AKfycbyPnkq1oeT2t55hSTOJA9r50d2hIt95o8W57K1mmfFdwv0TKPPjsxqXfAlgcCxmuAMX/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbxTx_FuM2-1AcyB3fB2uHPBP1E1hc109v4R_heX3M_DTO-LsQdGS1EBwlt_32ijyXAg/exec';
 const BASE_URL = 'https://davidmilques.github.io/TRASLADARR3/conductor.html';
 const STATS_URL = 'https://davidmilques.github.io/TRASLADARR3/estadisticas.html';
 const INFORMES_URL = 'https://davidmilques.github.io/TRASLADARR3/informes.html';
@@ -117,7 +117,7 @@ let filtroFecha='', filtroEstado='', filtroConductor='', filtroPlaca='', filtroC
 </div>
 
 <div class="filtros">
-  <div class="fg"><label>Fecha</label><input type="date" id="f-fecha" onchange="aplicarFiltros()"></div>
+  <div class="fg"><label>Fecha</label><input type="date" id="f-fecha" onchange="cambioFecha()"></div>
   <div class="fsep"></div>
   <div class="fg"><label>Estado</label>
     <select id="f-estado" onchange="aplicarFiltros()">
@@ -173,12 +173,13 @@ let filtroFecha='', filtroEstado='', filtroConductor='', filtroPlaca='', filtroC
       <span id="sidebar-count">Despachos</span>
       <span id="nov-badge" style="display:none" class="badge b-novedad pulse"></span>
     </div>
-    <div class="sidebar-body" id="sidebar-body"><div class="loading"><div class="spinner"></div>Conectando con el servidor...<br><span style="font-size:10px;opacity:.6">Puede tardar hasta 55 segundos</span></div></div>
+    <div class="sidebar-body" id="sidebar-body"><div class="loading"><div class="spinner"></div>Cargando...</div></div>
   </div>
-  <div class="main" id="main-content"><div class="loading"><div class="spinner"></div>Cargando despachos...<br><span style="font-size:11px;color:var(--gray);margin-top:4px;display:block">Apps Script puede tardar unos segundos la primera vez</span></div></div>
+  <div class="main" id="main-content"><div class="loading"><div class="spinner"></div>Cargando despachos...</div></div>
 </div>
 
 <div class="toast" id="toast"></div>
+<script>if(new URLSearchParams(location.search).get("demo")==="1"){const b=document.createElement("div");b.textContent="MODO DEMO — datos de ejemplo, no son reales";b.style.cssText="position:fixed;bottom:0;left:0;right:0;background:#BA7517;color:white;text-align:center;font-size:11px;font-weight:600;padding:4px;z-index:200";document.body.appendChild(b);}</script>
 
 <script>
 document.getElementById('link-stats').href = STATS_URL;
@@ -194,32 +195,69 @@ window.addEventListener('DOMContentLoaded',()=>{
 
 function fmtFechaApi(v){if(!v)return'';const[y,m,d]=v.split('-');return`${d}/${m}/${y}`;}
 
-async function cargarTodo(){
-  document.getElementById('ref-icon').classList.add('spinning');
+const DEMO = new URLSearchParams(location.search).get('demo')==='1';
+let cargando=false, errCarga=null;
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+
+async function fetchDespachos(fecha){
+  const url = `${API_URL}?action=getDespachos` + (fecha ? `&fecha=${encodeURIComponent(fecha)}` : '');
+  const ms  = fecha ? 30000 : 55000;
+  const ctrl = new AbortController();
+  const tid  = setTimeout(()=>ctrl.abort(), ms);
   try{
-    // Timeout de 20 segundos — si Apps Script tarda más, mantiene datos anteriores
-    const ctrl = new AbortController();
-    const tid  = setTimeout(()=>ctrl.abort(), 55000);
-    const r = await fetch(`${API_URL}?action=getDespachos`, {signal:ctrl.signal});
-    clearTimeout(tid);
-    const d = await r.json();
+    const r   = await fetch(url, {signal:ctrl.signal});
+    const txt = await r.text();
+    let d;
+    try{ d = JSON.parse(txt); }
+    catch(_){ throw new Error('El servidor no devolvió datos válidos. Verifica que la implementación del Apps Script esté activa y con acceso "Cualquier persona".'); }
     if(d.error) throw new Error(d.error);
-    todos = d.despachos||[];
-    document.getElementById('last-upd').textContent=
-      new Date().toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'});
-  } catch(e) {
-    if(e.name==='AbortError'){
-      toast('⏳ Servidor tardó más de 55s — intenta actualizar de nuevo');
-    } else if(!todos || todos.length===0){
-      document.getElementById('main-content').innerHTML='<div class="empty">⚠️ Sin conexión con el servidor.<br>Verifica tu internet y recarga.</div>';
-      document.getElementById('sidebar-body').innerHTML='<div class="empty">Sin datos</div>';
-      toast('⚠️ Error de conexión — revisa el servidor');
-    } else {
-      toast('⚠️ Error al actualizar — mostrando datos anteriores');
+    return d.despachos || [];
+  } catch(e){
+    if(e.name==='AbortError') throw new Error(`El servidor tardó más de ${ms/1000} s en responder.`);
+    throw e;
+  } finally { clearTimeout(tid); }
+}
+
+// Solo pide al servidor la fecha seleccionada (antes pedía TODO el histórico y se pasaba del timeout)
+async function cargarTodo(){
+  if(cargando) return;
+  cargando = true;
+  document.getElementById('ref-icon').classList.add('spinning');
+  const fecha = fmtFechaApi(document.getElementById('f-fecha').value);
+  try{
+    if(DEMO){
+      const h=new Date(), hoyS=`${String(h.getDate()).padStart(2,'0')}/${String(h.getMonth()+1).padStart(2,'0')}/${h.getFullYear()}`;
+      todos = demoData().map(d=>({...d, fecha:hoyS}));
     }
+    else {
+      try{ todos = await fetchDespachos(fecha); }
+      catch(e1){
+        if(/tardó/.test(e1.message)) throw e1;
+        await sleep(1500);
+        todos = await fetchDespachos(fecha);   // un reintento
+      }
+    }
+    errCarga = null;
+    document.getElementById('last-upd').textContent =
+      new Date().toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'});
+  } catch(e){
+    errCarga = e.message || String(e);
+    toast('⚠️ No se pudo actualizar');
   }
+  cargando = false;
   poblarSelects(); aplicarFiltros();
   document.getElementById('ref-icon').classList.remove('spinning');
+}
+
+function cambioFecha(){ cargarTodo(); }
+
+function pintarErrorCarga(){
+  const html = `<div class="empty" style="padding:30px;text-align:center">
+    <div style="font-size:15px;font-weight:600;color:var(--red-t,#791F1F);margin-bottom:8px">No se pudieron cargar los despachos</div>
+    <div style="font-size:12px;color:var(--gray);max-width:420px;margin:0 auto 14px">${errCarga}</div>
+    <button class="refresh-btn" style="background:var(--blue,#185FA5);color:white" onclick="cargarTodo()">Reintentar</button></div>`;
+  document.getElementById('main-content').innerHTML = html;
+  document.getElementById('sidebar-body').innerHTML = '<div class="empty">Sin datos</div>';
 }
 
 function poblarSelects(){
@@ -271,11 +309,12 @@ function aplicarFiltros(){
   if(filtrados.length>0)renderDetalle(selIdx);
   else document.getElementById('main-content').innerHTML='<div class="empty">Sin despachos para estos filtros</div>';
   renderEnTienda();
+  if(errCarga && filtrados.length===0) pintarErrorCarga();
 }
 
 function limpiarFiltros(){
   ['f-fecha','f-estado','f-conductor','f-placa'].forEach(id=>document.getElementById(id).value='');
-  filtroFecha=filtroEstado=filtroConductor=filtroPlaca=filtroCorte='';['f-fecha','f-estado','f-conductor','f-placa','f-corte'].forEach(id=>document.getElementById(id).value='');aplicarFiltros();
+  filtroFecha=filtroEstado=filtroConductor=filtroPlaca=filtroCorte='';['f-fecha','f-estado','f-conductor','f-placa','f-corte'].forEach(id=>document.getElementById(id).value='');cargarTodo();
 }
 
 function badgeCls(estado){const m={'Cargando':'b-cargando','En ruta':'b-ruta','En retorno':'b-retorno','Completado':'b-completado','Novedad':'b-novedad'};return m[estado]||'b-pend';}
