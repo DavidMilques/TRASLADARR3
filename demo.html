@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FleteTrack — Demo</title>
+<style>
+:root{--blue:#185FA5;--navy:#0F2B5B;--amber:#BA7517}
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+html,body{height:100%;background:#F8F7F4}
+body{display:flex;flex-direction:column}
+.bar{background:var(--navy);color:#fff;display:flex;align-items:center;gap:6px;padding:8px 12px;flex-wrap:wrap}
+.bar h1{font-size:14px;font-weight:600;margin-right:8px}
+.bar .tag{background:var(--amber);font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;margin-right:8px}
+.tab{background:rgba(255,255,255,.12);border:none;color:#fff;font-size:12px;padding:6px 11px;border-radius:6px;cursor:pointer}
+.tab:hover{background:rgba(255,255,255,.25)}
+.tab.sel{background:#fff;color:var(--navy);font-weight:600}
+.stage{flex:1;position:relative;min-height:0}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.home{position:absolute;inset:0;overflow:auto;padding:28px 16px}
+.home-in{max-width:760px;margin:0 auto}
+.home h2{font-size:20px;color:var(--navy);margin-bottom:6px}
+.home p{font-size:13px;color:#5F5E5A;margin-bottom:18px;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.card{background:#fff;border:1px solid #E0DDD6;border-radius:10px;padding:14px;cursor:pointer;text-align:left}
+.card:hover{border-color:var(--blue)}
+.card b{display:block;font-size:14px;color:#1a1a18;margin-bottom:3px}
+.card span{font-size:11px;color:#5F5E5A}
+.msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-size:13px;color:#791F1F;background:#F8F7F4}
+</style>
+</head>
+<body>
+<div class="bar" id="bar"><h1>FleteTrack</h1><span class="tag">DEMO · datos de ejemplo</span></div>
+<div class="stage">
+  <div class="home" id="home"><div class="home-in">
+    <h2>Demostración de FleteTrack</h2>
+    <p>Todos los módulos se abren con datos de ejemplo. No se lee ni se escribe nada en tu planeador real, así que puedes presentar con tranquilidad.</p>
+    <div class="grid" id="grid"></div>
+  </div></div>
+  <iframe id="frame" style="display:none" title="módulo"></iframe>
+  <div class="msg" id="msg" style="display:none"></div>
+</div>
+
+<script>
+// ── Ajusta aquí los nombres de archivo si en tu GitHub se llaman distinto ──
+const MODULOS = [
+  {id:'dashboard',    t:'Dashboard',     d:'Monitoreo de despachos en tiempo real', file:'dashboard_v2.html'},
+  {id:'conductor',    t:'App conductor', d:'Cargue, ruta, tiendas y novedades',     file:'conductor_v3.html', directo:true},
+  {id:'busqueda',     t:'Búsqueda',      d:'Acceso del conductor por placa',        file:'busqueda.html'},
+  {id:'estadisticas', t:'Estadísticas',  d:'KPIs, adherencia y disponibilidad',     file:'estadisticas_v3.html'},
+  {id:'informes',     t:'Informes',      d:'Informes operativos y retornos',        file:'informes.html'},
+  {id:'combustible',  t:'Combustible',   d:'Rendimiento, ralentí y tipo de ruta',   file:'combustible.html'},
+  {id:'mantenimiento',t:'Mantenimiento', d:'Mantenimientos por vehículo',           file:'mantenimiento.html'},
+  {id:'documentos',   t:'Documentos',    d:'Vencimientos de conductores y vehículos',file:'documentos.html'}
+];
+
+// ── Se inyecta dentro de cada módulo: intercepta las llamadas al Apps Script ──
+function demoShim(){
+  var hoy=new Date(), HOY=('0'+hoy.getDate()).slice(-2)+'/'+('0'+(hoy.getMonth()+1)).slice(-2)+'/'+hoy.getFullYear();
+  function T(n,nom,desc,cita,est,ll,ini,fin,sal){return{numero:n,nombre:nom,descripcion:desc,horaCita:cita,estado:est,horaLlegada:ll||'',horaInicioDesc:ini||'',horaFinDesc:fin||'',horaSalida:sal||'',palletsTienda:3}}
+  function D(i,prot,placa,cond,turno,estado,raw,km,obs,tiendas,ret){return{id:'D-'+i,rowIndex:i+1,protocolo:prot,placa:placa,conductor:cond,cedi:'CEDI Mocoa',turno:turno,fecha:HOY,corte:'1',estadoCargue:estado,estadoRaw:raw,cargaUtil:'8 ton',muelle:String(i),pallet:String(8+i),peajes:'$18.000',kilometros:String(km),horaOfrecimiento:'06:00',horaEntradaCedi:'06:15',horaSalidaCedi:'07:30',horaRetornoCedi:ret||'',totalTiempoCedi:'1:15',demoraRuteo:'',observaciones:obs||'',novedades:'',tiendas:tiendas,tramos:[],horasEstimadas:[]}}
+  var DESP=[
+    D(1,'P-2041','POZ720','Carlos Muñoz','Diurno','En ruta','CARGUE FINALIZADO',142,'',[T(1,'Supermercado La 14','Refrigerados','09:00','completado','09:05','09:10','09:40','09:45'),T(2,'Tienda Comunal Norte','Secos','10:30','activo','10:35','10:40'),T(3,'Minimercado El Sol','Lácteos','11:30','pendiente')]),
+    D(2,'P-2042','POZ721','Pedro Ramírez','Nocturno','Novedad','NOVEDAD',98,'| NOVEDAD [08:30]: Vía bloqueada - Derrumbe en km 34',[T(1,'Almacén del Valle','Secos','07:00','completado','07:10','07:15','07:45','07:50'),T(2,'Tienda Las Américas','Bebidas','08:30','pendiente')]),
+    D(3,'P-2043','LPY336','Jorge Torres','Diurno','Completado','COMPLETADO',115,'',[T(1,'Supermercado Norte','Bebidas','09:00','completado','09:08','09:12','09:50','09:55'),T(2,'Tienda El Progreso','Refrigerados','10:30','completado','10:28','10:35','11:05','11:10')],'16:30'),
+    D(4,'P-2044','POZ735','Luis Perdomo','Diurno','En retorno','EN RETORNO',88,'',[T(1,'Tienda El Campesino','Mixto','10:00','completado','10:05','10:10','10:40','10:45'),T(2,'Almacén Popular','Secos','11:30','completado','11:28','11:35','12:05','12:10')])
+  ];
+  var realFetch=window.fetch.bind(window);
+  function json(o){return Promise.resolve(new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}}))}
+  window.fetch=function(url,opts){
+    var u=(typeof url==='string')?url:((url&&url.url)||'');
+    if(u.indexOf('script.google.com')<0) return realFetch(url,opts);
+    if(((opts&&opts.method)||'GET').toUpperCase()==='POST') return json({ok:true,demo:true});
+    if(u.indexOf('action=getDespachos')>=0||u.indexOf('action=buscarPorPlaca')>=0) return json({ok:true,despachos:DESP});
+    // el resto: simula "sin conexión" y cada módulo usa su propio demo interno
+    return Promise.reject(new TypeError('demo: sin conexión'));
+  };
+  document.addEventListener('click',function(e){
+    var a=e.target.closest&&e.target.closest('a[href]'); if(!a) return;
+    if(/conductor/.test(a.getAttribute('href'))&&a.href.indexOf('demo=1')<0) a.href+=(a.href.indexOf('?')<0?'?':'&')+'demo=1';
+  },true);
+}
+
+const frame=document.getElementById('frame'), msg=document.getElementById('msg'), home=document.getElementById('home'), bar=document.getElementById('bar'), grid=document.getElementById('grid');
+MODULOS.forEach(m=>{
+  const b=document.createElement('button'); b.className='tab'; b.textContent=m.t; b.dataset.id=m.id; b.onclick=()=>abrir(m); bar.appendChild(b);
+  const c=document.createElement('div'); c.className='card'; c.innerHTML='<b>'+m.t+'</b><span>'+m.d+'</span>'; c.onclick=()=>abrir(m); grid.appendChild(c);
+});
+
+async function abrir(m){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('sel',t.dataset.id===m.id));
+  home.style.display='none'; msg.style.display='none'; frame.style.display='block';
+  try{
+    if(m.directo){ frame.removeAttribute('srcdoc'); frame.src=m.file+'?demo=1'; return; }
+    const res=await fetch(m.file+'?v='+Date.now());
+    if(!res.ok) throw new Error('No encontré '+m.file+' junto a esta página (error '+res.status+').');
+    let html=await res.text();
+    const base=new URL('.',location.href).href;
+    const inject='<base href="'+base+'"><script>('+demoShim.toString()+')()<\/script>';
+    html=/<head[^>]*>/i.test(html)?html.replace(/<head[^>]*>/i,x=>x+inject):inject+html;
+    frame.removeAttribute('src'); frame.srcdoc=html;
+  }catch(e){
+    frame.style.display='none'; msg.style.display='flex';
+    msg.textContent=e.message+' Revisa el nombre del archivo en la lista MODULOS de demo.html.';
+  }
+}
+const q=new URLSearchParams(location.search).get('m'); const ini=MODULOS.find(x=>x.id===q); if(ini) abrir(ini);
+</script>
+</body>
+</html>
